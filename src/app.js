@@ -1,24 +1,29 @@
-// Importamos Express, la librería que nos da el "mostrador"
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { engine } from 'express-handlebars';
 import servicesRouter from './routes/services.router.js';
 import bookingsRouter from './routes/bookings.router.js';
+import viewsRouter from './routes/views.router.js';
 
-// Creamos la aplicación. "app" es el mostrador: acá se configuran las reglas
-// y, más adelante, se conectan las ventanillas (rutas).
+// En ESM no existe __dirname: lo reconstruimos para armar rutas a las carpetas views y public
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
 const app = express();
 
-// MIDDLEWARE (el portero): todo pedido pasa por acá antes de llegar a una ruta.
-// express.json() lee el body de los pedidos en formato JSON y lo deja
-// disponible en req.body. Sin esta línea, req.body sería undefined
-// y los POST y PUT no podrían leer los datos que envía el cliente.
+// --- Handlebars: el motor de vistas ---
+app.engine('handlebars', engine()); // registra el motor; por defecto busca el layout "main" en views/layouts
+app.set('view engine', 'handlebars'); // las vistas son archivos .handlebars
+app.set('views', path.join(__dirname, 'views')); // y están en src/views
+
+// Middlewares
 app.use(express.json());
+// Publica el contenido de src/public: /css/styles.css -> src/public/css/styles.css
+app.use(express.static(path.join(__dirname, 'public')));
 
-// Montamos el router: todo lo que empiece con /api/services se atiende en él.
-// Va DESPUÉS del middleware y antes del export.
+// API REST (sin cambios) y vistas
 app.use('/api/services', servicesRouter);
-
 app.use('/api/bookings', bookingsRouter);
+app.use('/views', viewsRouter);
 
-// Exportamos la app para que otros archivos puedan usarla.
-// Fijate que acá NO encendemos nada: solo dejamos el mostrador armado.
 export default app;

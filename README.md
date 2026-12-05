@@ -1,8 +1,8 @@
 # Backend Turnos y Reservas
 
-**Pre-entrega 6:** migración de la persistencia de archivos JSON a MongoDB Atlas con Mongoose, manteniendo la arquitectura en capas y los endpoints.
+**Pre-entrega 7:** vistas del lado del servidor con Handlebars y comunicación en tiempo real con Socket.io, sin modificar la API REST ni la arquitectura en capas.
 
-API REST para gestionar los servicios y las reservas de un sistema de turnos. Construida con Node.js (ESM), Express y MongoDB Atlas (Mongoose). La API está organizada en capas (routers, controllers, services, repositories y DAO), y los DAO guardan los datos en MongoDB mediante modelos de Mongoose.
+API REST para gestionar los servicios y las reservas de un sistema de turnos, con vistas renderizadas desde el servidor y actualizaciones en tiempo real. Construida con Node.js (ESM), Express, MongoDB Atlas (Mongoose), Handlebars y Socket.io. La aplicación está organizada en capas (routers, controllers, services, repositories y DAO), y los DAO guardan los datos en MongoDB mediante modelos de Mongoose.
 
 ## Instalación
 
@@ -30,10 +30,10 @@ Las colecciones se crean automáticamente al guardar el primer documento. La bas
 
 ## Variables de entorno
 
-| Variable    | Descripción                     | Ejemplo                                    |
-|-------------|---------------------------------|--------------------------------------------|
-| `PORT`      | Puerto del servidor             | `8080`                                     |
-| `NODE_ENV`  | Entorno de ejecución            | `development`                              |
+| Variable | Descripción | Ejemplo |
+|---|---|---|
+| `PORT` | Puerto del servidor | `8080` |
+| `NODE_ENV` | Entorno de ejecución | `development` |
 | `MONGO_URI` | URI de conexión a MongoDB Atlas | `mongodb+srv://<usuario>:<contraseña>@...` |
 
 Si falta alguna, la aplicación no inicia y muestra un mensaje indicando cuáles faltan. El archivo `.env` contiene credenciales y **no se sube al repositorio**.
@@ -50,7 +50,10 @@ Para desarrollo, con reinicio automático al guardar cambios:
 npm run dev
 ```
 
-El servidor queda disponible en `http://localhost:8080` (o en el puerto configurado en `.env`).
+El servidor queda disponible en `http://localhost:8080` (o en el puerto configurado en `.env`). Las vistas se abren en el navegador:
+
+- `http://localhost:8080/views/services`
+- `http://localhost:8080/views/availability`
 
 ## Estructura del proyecto
 
@@ -63,16 +66,23 @@ src/
   models/message.model.js               # Modelo de Mongoose: messages
   routes/services.router.js             # Endpoints de /api/services
   routes/bookings.router.js             # Endpoints de /api/bookings
+  routes/views.router.js                # Rutas de las vistas (/views)
   controllers/services.controller.js    # Controllers de services
   controllers/bookings.controller.js    # Controllers de bookings
+  controllers/views.controller.js       # Renderiza las vistas
   services/services.service.js          # Reglas de negocio de services
   services/bookings.service.js          # Reglas de negocio de bookings
   repositories/services.repository.js   # Acceso a datos de services
   repositories/bookings.repository.js   # Acceso a datos de bookings
   dao/services.dao.js                   # Acceso a MongoDB (modelo Service)
   dao/bookings.dao.js                   # Acceso a MongoDB (modelo Booking)
-  app.js                                # Configuración de Express
-  server.js                             # Conexión a la base y arranque del servidor
+  views/layouts/main.handlebars         # Layout base de las vistas
+  views/services.handlebars             # Vista del listado de servicios
+  views/availability.handlebars         # Vista de disponibilidad
+  public/css/styles.css                 # Estilos
+  public/js/socket.js                   # Cliente de Socket.io
+  app.js                                # Configuración de Express y Handlebars
+  server.js                             # Conexión a la base, Socket.io y arranque del servidor
 ```
 
 ## Arquitectura en capas
@@ -117,29 +127,58 @@ Las capas inferiores no conocen HTTP: avisan lo que pasó y el controller lo tra
 - Si faltan campos obligatorios, el service lanza un error y el controller responde `400`.
 - Si los datos no cumplen el schema (por ejemplo, un texto en `price`), el DAO lanza un error con el código `INVALID_DATA` y el controller responde `400`.
 
+## Vistas con Handlebars
+
+Las vistas se renderizan en el servidor con Handlebars (`express-handlebars`). Todas comparten el layout `views/layouts/main.handlebars`, que contiene el encabezado, el menú y la carga de los scripts.
+
+| Ruta | Vista | Contenido |
+|---|---|---|
+| `GET /views/services` | `services.handlebars` | Listado de servicios con nombre, descripción, duración, precio, categoría y disponibilidad |
+| `GET /views/availability` | `availability.handlebars` | Servicios separados en disponibles y no disponibles, con su cantidad |
+
+Las plantillas no contienen datos escritos a mano: el controller de vistas (`views.controller.js`) se los pide al mismo service que usa la API, así que los datos recorren la misma arquitectura en capas (controller → service → repository → DAO → modelo).
+
+## Tiempo real con Socket.io
+
+Socket.io se configura en `server.js`, sobre el servidor HTTP, y la instancia se guarda en la aplicación (`app.set('io', io)`) para que los controllers puedan emitir eventos. El navegador se conecta mediante `public/js/socket.js`, que el layout carga en todas las vistas.
+
+| Evento | Quién lo emite | Quién lo escucha | Efecto |
+|---|---|---|---|
+| `service:created` | `createService` del controller de la API, después de guardar el servicio | `public/js/socket.js` | Agrega la tarjeta del servicio nuevo a la lista de `/views/services`, sin recargar la página |
+
+El evento se emite solo cuando el servicio se creó correctamente: un `POST` inválido responde `400` y no emite nada.
+
+**Cómo probarlo:**
+
+1. Abrir `http://localhost:8080/views/services` en dos pestañas del navegador.
+2. Crear un servicio con `POST /api/services`.
+3. La tarjeta nueva aparece en las dos pestañas sin recargar.
+
+La vista de disponibilidad no se actualiza en vivo: muestra los datos actuales al cargarla.
+
 ## Recurso `services`
 
-| Campo         | Tipo     | Descripción                                     |
-|---------------|----------|-------------------------------------------------|
-| `_id`         | ObjectId | Identificador generado por MongoDB              |
-| `name`        | string   | Nombre del servicio                             |
-| `description` | string   | Descripción del servicio                        |
-| `duration`    | number   | Duración en minutos                             |
-| `price`       | number   | Precio                                          |
-| `category`    | string   | Categoría                                       |
-| `available`   | boolean  | Si el servicio está disponible                  |
-| `createdAt`   | date     | Fecha de creación, generada automáticamente     |
-| `updatedAt`   | date     | Fecha de modificación, generada automáticamente |
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `_id` | ObjectId | Identificador generado por MongoDB |
+| `name` | string | Nombre del servicio |
+| `description` | string | Descripción del servicio |
+| `duration` | number | Duración en minutos |
+| `price` | number | Precio |
+| `category` | string | Categoría |
+| `available` | boolean | Si el servicio está disponible |
+| `createdAt` | date | Fecha de creación, generada automáticamente |
+| `updatedAt` | date | Fecha de modificación, generada automáticamente |
 
 ### Endpoints de services
 
-| Método | Ruta                 | Descripción                                         | Respuestas    |
-|--------|----------------------|-----------------------------------------------------|---------------|
-| GET    | `/api/services`      | Lista los servicios (filtros opcionales)            | 200           |
-| GET    | `/api/services/:sid` | Devuelve un servicio por id                         | 200, 404      |
-| POST   | `/api/services`      | Crea un servicio con los datos del body             | 201, 400      |
-| PUT    | `/api/services/:sid` | Actualiza un servicio (el id no se puede modificar) | 200, 400, 404 |
-| DELETE | `/api/services/:sid` | Elimina un servicio                                 | 200, 404      |
+| Método | Ruta | Descripción | Respuestas |
+|---|---|---|---|
+| GET | `/api/services` | Lista los servicios (filtros opcionales) | 200 |
+| GET | `/api/services/:sid` | Devuelve un servicio por id | 200, 404 |
+| POST | `/api/services` | Crea un servicio con los datos del body | 201, 400 |
+| PUT | `/api/services/:sid` | Actualiza un servicio (el id no se puede modificar) | 200, 400, 404 |
+| DELETE | `/api/services/:sid` | Elimina un servicio | 200, 404 |
 
 Filtros de `GET /api/services`:
 
@@ -186,11 +225,11 @@ Cada elemento de `services` tiene esta forma:
 
 ### Endpoints de bookings
 
-| Método | Ruta                               | Descripción                                | Respuestas |
-|--------|------------------------------------|--------------------------------------------|------------|
-| POST   | `/api/bookings`                    | Crea una reserva con `services` vacío      | 201, 400   |
-| GET    | `/api/bookings/:bid`               | Devuelve una reserva por id                | 200, 404   |
-| POST   | `/api/bookings/:bid/services/:sid` | Agrega un servicio a una reserva existente | 200, 404   |
+| Método | Ruta | Descripción | Respuestas |
+|---|---|---|---|
+| POST | `/api/bookings` | Crea una reserva con `services` vacío | 201, 400 |
+| GET | `/api/bookings/:bid` | Devuelve una reserva por id | 200, 404 |
+| POST | `/api/bookings/:bid/services/:sid` | Agrega un servicio a una reserva existente | 200, 404 |
 
 Detalles:
 

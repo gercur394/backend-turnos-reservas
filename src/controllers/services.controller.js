@@ -24,13 +24,21 @@ export const getServiceById = async (req, res) => {
 
 // POST /api/services
 export const createService = async (req, res) => {
-  try {
-    const newService = await servicesService.createService(req.body);
+  let newService;
 
-    res.status(201).json(newService);
+  try {
+    newService = await servicesService.createService(req.body);
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    // Datos inválidos: el cliente se equivocó -> 400
+    return res.status(400).json({ error: error.message });
   }
+
+  // El servicio ya está guardado: avisamos a TODOS los navegadores conectados.
+  // Es la acción real del sistema que dispara el evento (no un aviso genérico al conectarse).
+  // Va fuera del try/catch para que un problema al emitir no se confunda con un error de datos (400).
+  req.app.get('io').emit('service:created', newService);
+
+  res.status(201).json(newService);
 };
 
 

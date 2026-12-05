@@ -1,0 +1,39 @@
+{{!-- Disponibilidad de servicios. Los datos llegan del controller, que se los pide al service. --}}
+<h2>Disponibilidad de servicios</h2>
+
+<section>
+  {{!-- .length es la cantidad de elementos de la lista --}}
+  <h3>Disponibles ({{available.length}})</h3>
+
+  <ul id="available-list" class="cards">
+    {{#each available}}
+      <li class="card" data-id="{{this._id}}">
+        <h4>{{this.name}}</h4>
+        <p>{{this.category}} · {{this.duration}} min · ${{this.price}}</p>
+        <p><span class="tag-ok">Disponible</span></p>
+      </li>
+    {{/each}}
+  </ul>
+
+  {{#unless available.length}}
+    <p>No hay servicios disponibles por el momento.</p>
+  {{/unless}}
+</section>
+
+<section>
+  <h3>No disponibles ({{unavailable.length}})</h3>
+
+  <ul id="unavailable-list" class="cards">
+    {{#each unavailable}}
+      <li class="card" data-id="{{this._id}}">
+        <h4>{{this.name}}</h4>
+        <p>{{this.category}} · {{this.duration}} min · ${{this.price}}</p>
+        <p><span class="tag-no">No disponible</span></p>
+      </li>
+    {{/each}}
+  </ul>
+
+  {{#unless unavailable.length}}
+    <p>Todos los servicios están disponibles.</p>
+  {{/unless}}
+</section>

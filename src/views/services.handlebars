@@ -1,0 +1,30 @@
+{{!-- Listado de servicios. Los datos llegan desde views.controller.js, que se los pide al service. --}}
+<h2>Servicios</h2>
+
+{{!-- La lista está SIEMPRE en la página, aunque no haya servicios:
+      más adelante Socket.io le va a agregar tarjetas nuevas sin recargar. --}}
+<ul id="services-list" class="cards">
+  {{#each services}}
+    {{!-- data-id guarda el _id del servicio dentro del HTML. Nos va a servir en el tiempo real. --}}
+    <li class="card" data-id="{{this._id}}">
+      <h3>{{this.name}}</h3>
+      <p>{{this.description}}</p>
+      <p><strong>Duración:</strong> {{this.duration}} min</p>
+      <p><strong>Precio:</strong> ${{this.price}}</p>
+      <p><strong>Categoría:</strong> {{this.category}}</p>
+      <p>
+        {{!-- if/else: muestra una etiqueta u otra según el valor de available (true o false) --}}
+        {{#if this.available}}
+          <span class="tag-ok">Disponible</span>
+        {{else}}
+          <span class="tag-no">No disponible</span>
+        {{/if}}
+      </p>
+    </li>
+  {{/each}}
+</ul>
+
+{{!-- unless es lo contrario de if: el mensaje solo aparece si la lista está vacía --}}
+{{#unless services.length}}
+  <p id="empty-message">No hay servicios cargados.</p>
+{{/unless}}

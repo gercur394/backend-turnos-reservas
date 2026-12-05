@@ -37,11 +37,11 @@ Content-Type: application/json
 }
 
 ### 4. PUT: cambiar el precio (cambiá el 5 por el id que te haya tocado)
-PUT http://localhost:8080/api/services/6b021c0eea102681e7a797bf
+PUT http://localhost:8080/api/services/6b1365b10e201d779d1876f8
 Content-Type: application/json
 
 {
-  "price": 6000
+  "name": "Cepillado"
 }
 
 ### 5. PUT: intentando cambiar el id
@@ -54,15 +54,15 @@ Content-Type: application/json
 }
 
 ### 6. PUT: servicio inexistente (esperá 404)
-PUT http://localhost:8080/api/services/99
+PUT http://localhost:8080/api/services/6b021b1cea102681e7a797be
 Content-Type: application/json
 
 {
-  "price": 1
+  "available": false
 }
 
 ### 7. DELETE: eliminar un servicio (cambiá el id según corresponda)
-DELETE http://localhost:8080/api/services/6b021c0eea102681e7a797bf
+DELETE http://localhost:8080/api/services/6b13667e33e98f7c9b870b99
 
 ### 8. DELETE: servicio inexistente (esperá 404)
 DELETE http://localhost:8080/api/services/99
