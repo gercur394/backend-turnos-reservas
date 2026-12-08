@@ -5,9 +5,29 @@ import ServiceModel from '../models/service.model.js';
 // Antes abría un archivo JSON; ahora le pide las cosas al modelo de Mongoose.
 // Sigue sin tener reglas de negocio.
 class ServicesDAO {
-  // Devuelve todos los servicios. lean() devuelve objetos simples de JavaScript.
-  async getAll() {
-    return await ServiceModel.find().lean();
+   // Devuelve una página de servicios que cumplen el filtro, y el total de resultados.
+  // filter: ya viene armado por el service (por ejemplo { category: 'spa', available: true }).
+  async getAll(filter = {}, { page = 1, limit = 10, sortBy = 'createdAt', order = 'asc' } = {}) {
+    // _id como segundo criterio: si dos servicios empatan en el campo de orden, las páginas
+    // siguen siendo estables y no se repiten ni se saltean resultados.
+    const sort = { [sortBy]: order === 'desc' ? -1 : 1, _id: 1 };
+
+    // Collation: comparación sin distinguir mayúsculas ("Peluquería" = "peluquería").
+    // Sirve para el filtro por categoría y también hace que ordenar por nombre sea alfabético de verdad.
+    const collation = { locale: 'es', strength: 2 };
+
+    // Las dos consultas son independientes: las lanzamos juntas y esperamos a ambas.
+    const [docs, total] = await Promise.all([
+      ServiceModel.find(filter)
+        .collation(collation)
+        .sort(sort)
+        .skip((page - 1) * limit) // se saltean los resultados de las páginas anteriores
+        .limit(limit)
+        .lean(),
+      ServiceModel.countDocuments(filter).collation(collation), // total con el MISMO filtro
+    ]);
+
+    return { docs, total };
   }
 
   // Devuelve el servicio con ese id, o null si no existe.

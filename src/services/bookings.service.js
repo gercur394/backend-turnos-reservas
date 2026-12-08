@@ -18,39 +18,25 @@ class BookingsService {
     this.servicesService = servicesService;
   }
 
-  // Crea una reserva. Lanza un Error si faltan campos obligatorios.
+    // Crea una reserva. La forma de los datos ya la validó Zod en la ruta.
+  // Acá quedan las reglas del negocio: status arranca en 'pending' y services siempre arranca vacío.
   async createBooking(bookingData) {
-    const requiredFields = ['clientName', 'clientEmail', 'date', 'time'];
-
-    const missing = requiredFields.filter(
-      (field) =>
-        bookingData?.[field] === undefined ||
-        bookingData?.[field] === null ||
-        bookingData?.[field] === ''
-    );
-
-    if (missing.length > 0) {
-      throw new Error(`Reserva incompleta. Faltan: ${missing.join(', ')}`);
-    }
-
-    // Solo tomamos los campos permitidos: un "id" o un "services" que mande el cliente se ignoran.
-    // Reglas por defecto: status arranca como 'pending' y services siempre arranca vacío.
     const { clientName, clientEmail, date, time, status } = bookingData;
-    const newData = {
+
+    return await this.repository.create({
       clientName,
       clientEmail,
       date,
       time,
       status: status ?? 'pending',
       services: [],
-    };
-
-    return await this.repository.create(newData);
+    });
   }
 
-  // Devuelve una reserva por id, o null si no existe
+   // Devuelve una reserva por id CON los servicios completos, o null si no existe.
+  // Es para mostrarla: addServiceToBooking sigue usando repository.getById (sin populate).
   async getBookingById(id) {
-    return await this.repository.getById(id);
+    return await this.repository.getByIdPopulated(id);
   }
 
   // Agrega un servicio a una reserva. Si el servicio ya estaba, suma 1 a su quantity.

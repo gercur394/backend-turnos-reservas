@@ -1,5 +1,10 @@
 import ServicesRepository from '../repositories/services.repository.js';
 
+// Campos por los que se permite ordenar. Cualquier otro valor de sortBy se ignora.
+const SORT_FIELDS = ['name', 'price', 'duration', 'category', 'createdAt'];
+const DEFAULT_LIMIT = 10;
+const MAX_LIMIT = 100; // tope: nadie puede pedir la colección entera de una sola vez
+
 // El service contiene las reglas de negocio: qué es obligatorio, qué se puede
 // modificar, cómo se filtra. No conoce req/res (no sabe de HTTP) y tampoco toca
 // archivos: solo habla con el repository.
@@ -12,28 +17,43 @@ class ServicesService {
     this.repository = repository;
   }
 
-  // Devuelve los servicios. Acepta filtros opcionales: { category, available }.
-  async getServices(filters = {}) {
-    // Pedimos la lista completa al repository y filtramos acá:
-    // qué mostrarle al cliente es una decisión del service, no un detalle de cómo se guardan los datos.
-    let services = await this.repository.getAll();
+    // Devuelve una página de servicios con filtros, orden y metadatos de paginación.
+  // query es lo que llegó por la URL: category, available, page, limit, sortBy y order.
+  async getServices(query = {}) {
+    // --- Paginación: valores por defecto y límites. Todo llega como texto desde la URL.
+    // "|| 1" cubre los casos en que parseInt da NaN (por ejemplo page=abc).
+    const page = Math.max(parseInt(query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(query.limit, 10) || DEFAULT_LIMIT, 1), MAX_LIMIT);
 
-    // Filtro por categoría, sin distinguir mayúsculas ("Peluquería" = "peluquería")
-    if (filters.category) {
-      services = services.filter(
-        (s) => s.category.toLowerCase() === filters.category.toLowerCase()
-      );
+    // --- Orden: solo campos permitidos, y asc por defecto
+    const sortBy = SORT_FIELDS.includes(query.sortBy) ? query.sortBy : 'createdAt';
+    const order = String(query.order).toLowerCase() === 'desc' ? 'desc' : 'asc';
+
+    // --- Filtros: armamos un objeto simple; el DAO se ocupa de traducirlo a MongoDB.
+    // typeof === 'string' evita problemas si alguien manda ?category=a&category=b (llegaría una lista).
+    const filter = {};
+    if (typeof query.category === 'string' && query.category.trim()) {
+      filter.category = query.category.trim();
     }
+    const available = String(query.available).toLowerCase();
+    if (available === 'true') filter.available = true;
+    if (available === 'false') filter.available = false;
 
-    // Filtro por disponibilidad. En la URL available llega como texto ("true"/"false"),
-    // pero en el JSON es un booleano: String(...) lo pasa a texto para poder comparar.
-    if (filters.available) {
-      services = services.filter(
-        (s) => String(s.available) === filters.available.toLowerCase()
-      );
-    }
+    // --- Consulta: el repository devuelve la página y el total de resultados
+    const { docs, total } = await this.repository.getAll(filter, { page, limit, sortBy, order });
 
-    return services;
+    // --- Metadatos de paginación
+    const totalPages = Math.max(Math.ceil(total / limit), 1);
+
+    return {
+      payload: docs,
+      total,
+      page,
+      limit,
+      totalPages,
+      hasPrevPage: page > 1,
+      hasNextPage: page < totalPages,
+    };
   }
 
   // Devuelve un servicio por id, o null si no existe
@@ -41,30 +61,11 @@ class ServicesService {
     return await this.repository.getById(id);
   }
 
-  // Crea un servicio nuevo. Lanza un Error si faltan campos.
+    // Crea un servicio nuevo. La FORMA de los datos (campos obligatorios y tipos) ya la validó
+  // Zod en la ruta, antes de llegar acá: este método solo se queda con los campos permitidos.
   async createService(serviceData) {
-    const requiredFields = ['name', 'description', 'duration', 'price', 'category', 'available'];
-
-    // Detectamos los campos ausentes. Comparamos contra undefined, null y '' (y no con "!campo")
-    // para que valores válidos como false o 0 no se confundan con "falta el dato".
-    const missing = requiredFields.filter(
-      (field) =>
-        serviceData?.[field] === undefined ||
-        serviceData?.[field] === null ||
-        serviceData?.[field] === ''
-    );
-
-    // Regla de negocio: se rechaza el servicio incompleto, indicando qué falta
-    if (missing.length > 0) {
-      throw new Error(`Servicio incompleto. Faltan: ${missing.join(', ')}`);
-    }
-
-    // Nos quedamos SOLO con los campos permitidos. Si el cliente manda un "id",
-    // acá se descarta: el id lo genera el DAO, nunca viene de afuera.
     const { name, description, duration, price, category, available } = serviceData;
-    const newData = { name, description, duration, price, category, available };
-
-    return await this.repository.create(newData);
+    return await this.repository.create({ name, description, duration, price, category, available });
   }
 
   // Actualiza un servicio. Devuelve el actualizado, o null si no existe.

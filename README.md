@@ -1,8 +1,8 @@
 # Backend Turnos y Reservas
 
-**Pre-entrega 7:** vistas del lado del servidor con Handlebars y comunicación en tiempo real con Socket.io, sin modificar la API REST ni la arquitectura en capas.
+**Pre-entrega 8:** consultas avanzadas (filtros, paginación y ordenamiento), validación de datos con Zod y relaciones entre colecciones con `populate`.
 
-API REST para gestionar los servicios y las reservas de un sistema de turnos, con vistas renderizadas desde el servidor y actualizaciones en tiempo real. Construida con Node.js (ESM), Express, MongoDB Atlas (Mongoose), Handlebars y Socket.io. La aplicación está organizada en capas (routers, controllers, services, repositories y DAO), y los DAO guardan los datos en MongoDB mediante modelos de Mongoose.
+API REST para gestionar los servicios y las reservas de un sistema de turnos, con vistas renderizadas desde el servidor y actualizaciones en tiempo real. Construida con Node.js (ESM), Express, MongoDB Atlas (Mongoose), Zod, Handlebars y Socket.io. La aplicación está organizada en capas (routers, controllers, services, repositories y DAO), y los DAO guardan los datos en MongoDB mediante modelos de Mongoose.
 
 ## Instalación
 
@@ -64,6 +64,9 @@ src/
   models/service.model.js               # Modelo de Mongoose: services
   models/booking.model.js               # Modelo de Mongoose: bookings
   models/message.model.js               # Modelo de Mongoose: messages
+  schemas/service.schema.js             # Esquemas de validación (Zod) de servicios
+  schemas/booking.schema.js             # Esquemas de validación (Zod) de reservas
+  middlewares/validate.middleware.js    # Middleware que aplica un esquema al pedido
   routes/services.router.js             # Endpoints de /api/services
   routes/bookings.router.js             # Endpoints de /api/bookings
   routes/views.router.js                # Rutas de las vistas (/views)
@@ -87,17 +90,18 @@ src/
 
 ## Arquitectura en capas
 
-Cada petición recorre las capas en este orden:
+Cada petición recorre las capas en este orden. En las rutas que reciben datos, un middleware de validación (Zod) actúa primero y corta el pedido con un `400` si los datos son inválidos:
 
 ```
-router → controller → service → repository → DAO → MongoDB
+router → validación (Zod) → controller → service → repository → DAO → MongoDB
 ```
 
 | Capa | Responsabilidad | No hace |
 |---|---|---|
-| Router | Define los endpoints y los conecta con su controller | Lógica |
+| Router | Define los endpoints y los conecta con su middleware y su controller | Lógica |
+| Validación | Comprueba que los datos del pedido cumplan el esquema, antes de llegar al controller | Reglas de negocio |
 | Controller | Lee `req`, llama al service y responde con `res` | Reglas de negocio |
-| Service | Reglas de negocio: validaciones, valores por defecto, filtros y regla de `quantity` | Usar `req`/`res` ni acceder a la base |
+| Service | Reglas de negocio: valores por defecto, filtros, paginación y regla de `quantity` | Usar `req`/`res` ni acceder a la base |
 | Repository | Métodos de acceso a datos | Reglas de negocio |
 | DAO | Lee y escribe en MongoDB mediante los modelos de Mongoose | Reglas de negocio |
 
@@ -107,25 +111,24 @@ El controller lee `req.params`, `req.query` y `req.body`, y responde con `res.st
 
 Los datos se guardan en tres colecciones (`services`, `bookings` y `messages`), definidas por los modelos de `src/models/`. En las reservas, cada servicio se guarda como una referencia (`ObjectId`) al servicio, junto con su cantidad.
 
-La migración desde archivos JSON a MongoDB se resolvió cambiando principalmente el DAO, los modelos y la configuración. Los routers y casi todo el código de controllers y services se mantuvieron sin cambios, que es el beneficio de separar el acceso a los datos de las reglas de negocio.
-
 ### Ejemplo: agregar un servicio a una reserva
 
 `POST /api/bookings/:bid/services/:sid`
 
-1. El **router** deriva el pedido a `addServiceToBooking` del controller.
-2. El **controller** lee `bid` y `sid` de `req.params` y llama al service.
-3. El **service** comprueba que existan la reserva y el servicio, y aplica la regla de negocio: si el servicio ya estaba en la reserva, incrementa su `quantity`; si no, lo agrega con cantidad 1.
-4. El **repository** recibe el pedido de guardar la reserva actualizada y se lo pasa al DAO.
-5. El **DAO** guarda el resultado en la colección `bookings`.
+1. El **middleware de validación** comprueba que `bid` y `sid` sean ids válidos de MongoDB.
+2. El **router** deriva el pedido a `addServiceToBooking` del controller.
+3. El **controller** lee `bid` y `sid` de `req.params` y llama al service.
+4. El **service** comprueba que existan la reserva y el servicio, y aplica la regla de negocio: si el servicio ya estaba en la reserva, incrementa su `quantity`; si no, lo agrega con cantidad 1.
+5. El **repository** recibe el pedido de guardar la reserva actualizada y se lo pasa al DAO.
+6. El **DAO** guarda el resultado en la colección `bookings`.
 
 ### Manejo de resultados y errores
 
 Las capas inferiores no conocen HTTP: avisan lo que pasó y el controller lo traduce a un código de estado.
 
-- Si algo no existe (o el id tiene un formato inválido), se devuelve `null` o se lanza un error con el código `NOT_FOUND`, y el controller responde `404`.
-- Si faltan campos obligatorios, el service lanza un error y el controller responde `400`.
-- Si los datos no cumplen el schema (por ejemplo, un texto en `price`), el DAO lanza un error con el código `INVALID_DATA` y el controller responde `400`.
+- Si los datos no cumplen el esquema de validación, el middleware responde `400` antes de llegar al controller.
+- Si algo no existe (o el id tiene un formato inválido en una consulta), se devuelve `null` o se lanza un error con el código `NOT_FOUND`, y el controller responde `404`.
+- Si los datos llegan a la base y no cumplen el schema de Mongoose, el DAO lanza un error con el código `INVALID_DATA` y el controller responde `400`. Es una segunda red de seguridad: el primer filtro es la validación con Zod.
 
 ## Vistas con Handlebars
 
@@ -136,7 +139,7 @@ Las vistas se renderizan en el servidor con Handlebars (`express-handlebars`). T
 | `GET /views/services` | `services.handlebars` | Listado de servicios con nombre, descripción, duración, precio, categoría y disponibilidad |
 | `GET /views/availability` | `availability.handlebars` | Servicios separados en disponibles y no disponibles, con su cantidad |
 
-Las plantillas no contienen datos escritos a mano: el controller de vistas (`views.controller.js`) se los pide al mismo service que usa la API, así que los datos recorren la misma arquitectura en capas (controller → service → repository → DAO → modelo).
+Las plantillas no contienen datos escritos a mano: el controller de vistas (`views.controller.js`) se los pide al mismo service que usa la API, así que los datos recorren la misma arquitectura en capas.
 
 ## Tiempo real con Socket.io
 
@@ -174,21 +177,64 @@ La vista de disponibilidad no se actualiza en vivo: muestra los datos actuales a
 
 | Método | Ruta | Descripción | Respuestas |
 |---|---|---|---|
-| GET | `/api/services` | Lista los servicios (filtros opcionales) | 200 |
+| GET | `/api/services` | Lista paginada de servicios, con filtros y orden | 200 |
 | GET | `/api/services/:sid` | Devuelve un servicio por id | 200, 404 |
 | POST | `/api/services` | Crea un servicio con los datos del body | 201, 400 |
 | PUT | `/api/services/:sid` | Actualiza un servicio (el id no se puede modificar) | 200, 400, 404 |
 | DELETE | `/api/services/:sid` | Elimina un servicio | 200, 404 |
 
-Filtros de `GET /api/services`:
-
-- `category`: por categoría (no distingue mayúsculas). Ejemplo: `/api/services?category=spa`
-- `available`: por disponibilidad. Ejemplo: `/api/services?available=true`
-
 Detalles:
 
 - Al crear un servicio, el `_id` lo genera MongoDB: si se envía en el body, se ignora.
 - Al actualizar un servicio, el `_id` no se puede modificar: si se envía en el body, se ignora.
+
+### Consultas avanzadas: filtros, paginación y orden
+
+`GET /api/services` acepta estos parámetros opcionales:
+
+| Parámetro | Descripción | Por defecto |
+|---|---|---|
+| `category` | Filtra por categoría (no distingue mayúsculas) | sin filtro |
+| `available` | Filtra por disponibilidad: `true` o `false` | sin filtro |
+| `page` | Número de página | `1` |
+| `limit` | Cantidad de resultados por página (máximo `100`) | `10` |
+| `sortBy` | Campo de orden: `name`, `price`, `duration`, `category` o `createdAt` | `createdAt` |
+| `order` | Sentido del orden: `asc` o `desc` | `asc` |
+
+Los parámetros con valores inválidos (por ejemplo `page=abc` o un `sortBy` no permitido) no producen error: se usa el valor por defecto.
+
+**Ejemplos:**
+
+- Página 2, de a 2 servicios: `/api/services?limit=2&page=2`
+- Ordenados por precio, de mayor a menor: `/api/services?sortBy=price&order=desc`
+- Por categoría y disponibilidad: `/api/services?category=peluquería&available=true`
+- Todo combinado: `/api/services?category=peluquería&available=true&sortBy=price&order=desc&limit=1&page=1`
+
+**Respuesta:** el listado va en `payload`, junto con los metadatos de paginación. Por ejemplo, para el último ejemplo:
+
+```json
+{
+  "payload": [
+    {
+      "_id": "64f1a2b3c4d5e6f7a8b9c0d1",
+      "name": "Coloración",
+      "description": "Tintura completa con productos profesionales",
+      "duration": 90,
+      "price": 25000,
+      "category": "Peluquería",
+      "available": true
+    }
+  ],
+  "total": 2,
+  "page": 1,
+  "limit": 1,
+  "totalPages": 2,
+  "hasPrevPage": false,
+  "hasNextPage": true
+}
+```
+
+`total` es la cantidad de resultados que cumplen el filtro (no solo los de la página actual).
 
 ### Ejemplo de body para `POST /api/services`
 
@@ -210,12 +256,12 @@ Detalles:
 | `_id` | ObjectId | Identificador generado por MongoDB |
 | `clientName` | string | Nombre del cliente |
 | `clientEmail` | string | Email del cliente |
-| `date` | string | Fecha de la reserva |
-| `time` | string | Hora de la reserva |
-| `status` | string | Estado de la reserva (por defecto `pending`) |
+| `date` | string | Fecha de la reserva (`AAAA-MM-DD`) |
+| `time` | string | Hora de la reserva (`HH:MM`) |
+| `status` | string | Estado: `pending`, `confirmed` o `cancelled` (por defecto `pending`) |
 | `services` | array | Servicios de la reserva (ver detalle abajo) |
 
-Cada elemento de `services` tiene esta forma:
+En la base, cada elemento de `services` guarda solo una referencia:
 
 ```json
 { "service": "ObjectId del servicio", "quantity": 1 }
@@ -228,14 +274,45 @@ Cada elemento de `services` tiene esta forma:
 | Método | Ruta | Descripción | Respuestas |
 |---|---|---|---|
 | POST | `/api/bookings` | Crea una reserva con `services` vacío | 201, 400 |
-| GET | `/api/bookings/:bid` | Devuelve una reserva por id | 200, 404 |
-| POST | `/api/bookings/:bid/services/:sid` | Agrega un servicio a una reserva existente | 200, 404 |
+| GET | `/api/bookings/:bid` | Devuelve una reserva con los servicios completos | 200, 404 |
+| POST | `/api/bookings/:bid/services/:sid` | Agrega un servicio a una reserva existente | 200, 400, 404 |
 
 Detalles:
 
 - Al crear una reserva, `_id` y `services` se generan internamente: si se envían en el body, se ignoran. Si no se envía `status`, queda como `pending`.
 - Al agregar un servicio, se valida que existan tanto la reserva como el servicio. Si el servicio ya estaba en la reserva, no se duplica: se incrementa su `quantity`.
-- Los parámetros `:sid` y `:bid` son los `_id` que genera MongoDB (24 caracteres). Un id con formato inválido o inexistente responde `404`.
+- Los parámetros `:sid` y `:bid` son los `_id` que genera MongoDB (24 caracteres). En `GET /api/bookings/:bid` y en los endpoints de services, un id con formato inválido o inexistente responde `404`. En `POST /api/bookings/:bid/services/:sid`, un id con formato inválido responde `400` (validación) y uno con formato válido pero inexistente responde `404`.
+
+### Consultar una reserva con los servicios completos (`populate`)
+
+`GET /api/bookings/:bid` usa `populate` para reemplazar cada referencia por los datos completos del servicio, junto con los datos de la reserva:
+
+```json
+{
+  "_id": "64f1a2b3c4d5e6f7a8b9c0d2",
+  "clientName": "Ana Pérez",
+  "clientEmail": "ana@mail.com",
+  "date": "2026-12-20",
+  "time": "15:30",
+  "status": "pending",
+  "services": [
+    {
+      "service": {
+        "_id": "64f1a2b3c4d5e6f7a8b9c0d3",
+        "name": "Corte de pelo",
+        "description": "Corte clásico para adultos con lavado incluido",
+        "duration": 30,
+        "price": 8000,
+        "category": "Peluquería",
+        "available": true
+      },
+      "quantity": 2
+    }
+  ]
+}
+```
+
+`populate` solo se usa para **consultar**: en la base la reserva sigue guardando únicamente el `ObjectId` de cada servicio. La respuesta de `POST /api/bookings/:bid/services/:sid` devuelve la reserva con las referencias (sin `populate`). Si un servicio fue eliminado después de agregarse a una reserva, su elemento muestra `"service": null`.
 
 ### Ejemplo de body para `POST /api/bookings`
 
@@ -243,8 +320,29 @@ Detalles:
 {
   "clientName": "Ana Pérez",
   "clientEmail": "ana@mail.com",
-  "date": "2026-11-20",
+  "date": "2026-12-20",
   "time": "15:30"
+}
+```
+
+## Validaciones (Zod)
+
+Las validaciones se definen como esquemas en `src/schemas/` y se aplican como middleware en las rutas, antes del controller. Si los datos son inválidos, la API responde `400` y el pedido no llega al service ni a MongoDB.
+
+| Operación | Dónde se valida | Reglas |
+|---|---|---|
+| Crear servicio | body | `name`, `description` y `category`: texto no vacío. `duration`: número mayor a 0. `price`: número mayor o igual a 0. `available`: `true` o `false` |
+| Actualizar servicio | body | Los mismos campos, todos opcionales. Los que se envíen deben cumplir las mismas reglas |
+| Crear reserva | body | `clientName`: texto no vacío. `clientEmail`: email válido. `date`: formato `AAAA-MM-DD`. `time`: formato `HH:MM`. `status`: opcional, `pending`, `confirmed` o `cancelled` |
+| Agregar servicio a una reserva | params | `bid` y `sid`: ids válidos de MongoDB (24 caracteres hexadecimales) |
+
+Los campos que no figuran en el esquema (por ejemplo `id`, `_id` o `services` al crear una reserva) se descartan. Los tipos son estrictos: un número entre comillas (`"12"`) o un booleano entre comillas (`"true"`) se rechazan.
+
+**Formato de la respuesta de error** (`400`), con un mensaje por cada campo inválido:
+
+```json
+{
+  "error": "Datos inválidos: price es obligatorio y debe ser un número; available es obligatorio y debe ser true o false"
 }
 ```
 
@@ -256,4 +354,4 @@ Se define el modelo `Message` (`user`, `message`, y las fechas `createdAt` y `up
 
 El archivo `pruebas.http` contiene pedidos de ejemplo para probar los endpoints. Se puede usar con la extensión REST Client de VS Code.
 
-Antes de usarlo, reemplazar los valores de `@serviceId` y `@bookingId` (arriba del archivo) por ids reales, que se obtienen de las respuestas de la API.
+Antes de usarlo, reemplazar los valores de las variables (`@serviceId`, `@bookingId`, etc., arriba del archivo) por ids reales, que se obtienen de las respuestas de la API.

@@ -62,7 +62,7 @@ Content-Type: application/json
 }
 
 ### 7. DELETE: eliminar un servicio (cambiá el id según corresponda)
-DELETE http://localhost:8080/api/services/6b13667e33e98f7c9b870b99
+DELETE http://localhost:8080/api/services/6b1870fd1b2b9a4ae7b8b22e
 
 ### 8. DELETE: servicio inexistente (esperá 404)
 DELETE http://localhost:8080/api/services/99
@@ -196,3 +196,352 @@ Content-Type: application/json
 }
 
 
+--------
+
+### 1. Sin parámetros: objeto con payload y metadatos
+GET http://localhost:8080/api/services
+
+### 2. Paginación: página 1 de 2
+GET http://localhost:8080/api/services?limit=2&page=1
+
+### 3. Paginación: página 2 de 2
+GET http://localhost:8080/api/services?limit=2&page=2
+
+### 4. Página fuera de rango
+GET http://localhost:8080/api/services?limit=2&page=5
+
+### 5. Orden por precio descendente
+GET http://localhost:8080/api/services?sortBy=price&order=desc
+
+### 6. Orden alfabético por nombre
+GET http://localhost:8080/api/services?sortBy=name
+
+### 7. Filtro por categoría, en minúscula
+GET http://localhost:8080/api/services?category=peluquería
+
+### 8. Filtro por disponibilidad
+GET http://localhost:8080/api/services?available=false
+
+### 9. Todo combinado
+GET http://localhost:8080/api/services?category=peluquería&available=true&sortBy=price&order=desc&limit=1&page=2
+### 10. Valores inválidos: no deben dar error
+GET http://localhost:8080/api/services?page=abc&limit=1000&sortBy=hack&order=xyz
+
+
+@serviceId = 6b021b092feef9a19628c1f2
+@serviceId2 = 6b1877d0e4c1eb2dca984816
+
+
+### ===== VALIDACIÓN DE SERVICIOS (ZOD) =====
+
+### 1. POST completo (esperá 201). Copiá el _id en @serviceId
+POST http://localhost:8080/api/services
+Content-Type: application/json
+
+{
+  "name": "Servicio de prueba",
+  "description": "Para probar la validación",
+  "duration": 30,
+  "price": 7000,
+  "category": "Prueba",
+  "available": true
+}
+
+### 2. POST con body vacío (esperá 400 con TODOS los mensajes)
+POST http://localhost:8080/api/services
+Content-Type: application/json
+
+{}
+
+### 3. POST con price "abc" (esperá 400 con nuestro mensaje, no el de Mongoose)
+POST http://localhost:8080/api/services
+Content-Type: application/json
+
+{
+  "name": "Prueba",
+  "description": "Prueba",
+  "duration": 30,
+  "price": "abc",
+  "category": "Prueba",
+  "available": true
+}
+
+### 4. POST con price "12" entre comillas (esperá 400)
+POST http://localhost:8080/api/services
+Content-Type: application/json
+
+{
+  "name": "Prueba",
+  "description": "Prueba",
+  "duration": 30,
+  "price": "12",
+  "category": "Prueba",
+  "available": true
+}
+
+### 5a. POST con duration 0 (esperá 400)
+POST http://localhost:8080/api/services
+Content-Type: application/json
+
+{
+  "name": "Prueba",
+  "description": "Prueba",
+  "duration": 0,
+  "price": 1000,
+  "category": "Prueba",
+  "available": true
+}
+
+### 5b. POST con price negativo (esperá 400)
+POST http://localhost:8080/api/services
+Content-Type: application/json
+
+{
+  "name": "Prueba",
+  "description": "Prueba",
+  "duration": 30,
+  "price": -5,
+  "category": "Prueba",
+  "available": true
+}
+
+### 5c. POST con available "true" entre comillas (esperá 400)
+POST http://localhost:8080/api/services
+Content-Type: application/json
+
+{
+  "name": "Prueba",
+  "description": "Prueba",
+  "duration": 30,
+  "price": 1000,
+  "category": "Prueba",
+  "available": "true"
+}
+
+### 6. POST con id, _id y un campo inventado (esperá 201 SIN esos campos). Copiá el _id en @serviceId2
+POST http://localhost:8080/api/services
+Content-Type: application/json
+
+{
+  "id": 999,
+  "_id": "x",
+  "color": "rojo",
+  "name": "Con campos extra",
+  "description": "Prueba de campos desconocidos",
+  "duration": 15,
+  "price": 3000,
+  "category": "Prueba",
+  "available": false
+}
+
+### 7. PUT cambiando el precio (esperá 200)
+PUT http://localhost:8080/api/services/{{serviceId}}
+Content-Type: application/json
+
+{
+  "price": 9500
+}
+
+### 8a. PUT con price "abc" (esperá 400)
+PUT http://localhost:8080/api/services/{{serviceId}}
+Content-Type: application/json
+
+{
+  "price": "abc"
+}
+
+### 8b. PUT con name vacío (esperá 400)
+PUT http://localhost:8080/api/services/{{serviceId}}
+Content-Type: application/json
+
+{
+  "name": ""
+}
+
+### 9. PUT con id y _id en el body (esperá 200 y que el _id NO cambie)
+PUT http://localhost:8080/api/services/{{serviceId}}
+Content-Type: application/json
+
+{
+  "id": 999,
+  "_id": "64f1a2b3c4d5e6f7a8b9c0d1",
+  "price": 7500
+}
+
+### 10. PUT sin body (esperá 200 con el servicio sin cambios)
+PUT http://localhost:8080/api/services/{{serviceId}}
+Content-Type: application/json
+
+
+### 11. PUT a un _id inexistente con body válido (esperá 404)
+PUT http://localhost:8080/api/services/64f1a2b3c4d5e6f7a8b9c0d1
+Content-Type: application/json
+
+{
+  "price": 1000
+}
+
+### 12a. GET de la lista (esperá el objeto con payload y metadatos)
+GET http://localhost:8080/api/services
+
+### ===== LIMPIEZA: borrar los servicios de prueba =====
+
+### Borrar el servicio de prueba del test 1
+DELETE http://localhost:8080/api/services/6b18812b4e4065c8c183b9c7
+
+### Borrar el servicio del test 6
+DELETE http://localhost:8080/api/services/6b1876a7e4c1eb2dca984815
+
+
+
+@bookingId = 6b187ac6787112f0f222e2ff
+@serviceId = 6b021b092feef9a19628c1f2
+
+
+### ===== VALIDACIÓN DE RESERVAS (ZOD) =====
+
+### 1. POST reserva completa (esperá 201). Copiá el _id en @bookingId
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{
+  "clientName": "Ana Pérez",
+  "clientEmail": "ana@mail.com",
+  "date": "2026-12-20",
+  "time": "15:30"
+}
+
+### 2. POST con body vacío (esperá 400 con TODOS los mensajes)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{}
+
+### 3. POST con email inválido (esperá 400)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{
+  "clientName": "Ana Pérez",
+  "clientEmail": "ana@",
+  "date": "2026-12-20",
+  "time": "15:30"
+}
+
+### 4. POST con fecha en otro formato (esperá 400)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{
+  "clientName": "Ana Pérez",
+  "clientEmail": "ana@mail.com",
+  "date": "20/12/2026",
+  "time": "15:30"
+}
+
+### 5. POST con hora imposible (esperá 400)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{
+  "clientName": "Ana Pérez",
+  "clientEmail": "ana@mail.com",
+  "date": "2026-12-20",
+  "time": "25:99"
+}
+
+### 6. POST con status inválido (esperá 400)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{
+  "clientName": "Ana Pérez",
+  "clientEmail": "ana@mail.com",
+  "date": "2026-12-20",
+  "time": "15:30",
+  "status": "listo"
+}
+
+### 7. POST con id, services y status válido (esperá 201: sin esos campos, services vacío y status confirmed)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{
+  "id": 999,
+  "_id": "x",
+  "services": [{ "service": "64f1a2b3c4d5e6f7a8b9c0d1", "quantity": 50 }],
+  "clientName": "Luis Gómez",
+  "clientEmail": "luis@mail.com",
+  "date": "2026-12-21",
+  "time": "10:00",
+  "status": "confirmed"
+}
+
+### 8. Agregar un servicio a la reserva (esperá 200)
+POST http://localhost:8080/api/bookings/{{bookingId}}/services/{{serviceId}}
+
+### 9. Agregar el MISMO servicio de nuevo (esperá quantity 2)
+POST http://localhost:8080/api/bookings/{{bookingId}}/services/{{serviceId}}
+
+### 10. bid mal formado (esperá 400)
+POST http://localhost:8080/api/bookings/abc/services/{{serviceId}}
+
+### 11. sid mal formado (esperá 400)
+POST http://localhost:8080/api/bookings/{{bookingId}}/services/abc
+
+### 12. Ambos mal formados (esperá 400 con los dos mensajes)
+POST http://localhost:8080/api/bookings/abc/services/xyz
+
+### 13. bid bien formado pero inexistente (esperá 404 de reserva)
+POST http://localhost:8080/api/bookings/64f1a2b3c4d5e6f7a8b9c0d1/services/{{serviceId}}
+
+### 14. sid bien formado pero inexistente (esperá 404 de servicio)
+POST http://localhost:8080/api/bookings/{{bookingId}}/services/64f1a2b3c4d5e6f7a8b9c0d1
+
+### 15. GET de la reserva (esperá 200)
+GET http://localhost:8080/api/bookings/{{bookingId}}
+
+### 16. GET con id mal formado (esperá 404, sin cambios)
+GET http://localhost:8080/api/bookings/abc
+
+
+@bookingId = 6b187def71b59249388da418
+@serviceId = 6b021b092feef9a19628c1f2
+@serviceId2 = 6b021b14ea102681e7a797bc
+
+### ===== POPULATE =====
+
+### 1. Crear una reserva (esperá 201). Copiá el _id en @bookingId
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{
+  "clientName": "Ana Pérez",
+  "clientEmail": "ana@mail.com",
+  "date": "2026-12-20",
+  "time": "15:30"
+}
+
+### 2. Agregar el servicio A (esperá 200). Fijate: "service" es SOLO un id
+POST http://localhost:8080/api/bookings/{{bookingId}}/services/{{serviceId}}
+
+### 3. Agregar el servicio A de nuevo (esperá quantity 2)
+POST http://localhost:8080/api/bookings/{{bookingId}}/services/{{serviceId}}
+
+### 4. Agregar el servicio B (esperá un segundo elemento con quantity 1)
+POST http://localhost:8080/api/bookings/{{bookingId}}/services/{{serviceId2}}
+
+### 5. CONSULTAR la reserva (esperá 200 con los servicios COMPLETOS)
+GET http://localhost:8080/api/bookings/{{bookingId}}
+
+### 6. Agregar el servicio B otra vez DESPUÉS de consultar (esperá quantity 2 y servicio como id)
+POST http://localhost:8080/api/bookings/{{bookingId}}/services/{{serviceId2}}
+
+### 7. Consultar otra vez (esperá los dos servicios completos, con quantity 2 cada uno)
+GET http://localhost:8080/api/bookings/{{bookingId}}
+
+### 8. Reserva inexistente bien formada (esperá 404)
+GET http://localhost:8080/api/bookings/64f1a2b3c4d5e6f7a8b9c0d1
+
+### 9. Reserva con id mal formado (esperá 404)
+GET http://localhost:8080/api/bookings/abc

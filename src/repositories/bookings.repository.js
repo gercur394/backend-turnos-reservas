@@ -16,6 +16,11 @@ class BookingsRepository {
     return await this.dao.getById(id);
   }
 
+    // Devuelve una reserva con los servicios completos (populate), o null si no existe
+  async getByIdPopulated(id) {
+    return await this.dao.getByIdPopulated(id);
+  }
+
   // Actualiza una reserva y devuelve la actualizada, o null si no existe
   async update(id, data) {
     return await this.dao.update(id, data);

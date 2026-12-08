@@ -21,6 +21,18 @@ class BookingsDAO {
     return booking ?? null;
   }
 
+    // Devuelve la reserva con los servicios COMPLETOS en lugar de solo sus ids, o null si no existe.
+  // populate es para CONSULTAR: en la base la reserva sigue guardando solo el ObjectId de cada servicio.
+  // Este método es solo para mostrar: para modificar una reserva se usa getById (sin populate).
+  async getByIdPopulated(id) {
+    if (!mongoose.isValidObjectId(id)) return null;
+
+    // 'services.service' es el camino al campo que tiene la referencia (ref: 'Service' en el modelo):
+    // dentro de la lista "services", cada elemento tiene un campo "service".
+    const booking = await BookingModel.findById(id).populate('services.service').lean();
+    return booking ?? null;
+  }
+
   // Actualiza una reserva con los datos recibidos y devuelve la reserva ya actualizada,
   // o null si no existe.
   async update(id, data) {

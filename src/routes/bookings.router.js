@@ -4,12 +4,14 @@ import {
   getBookingById,
   addServiceToBooking,
 } from '../controllers/bookings.controller.js';
+import { validate } from '../middlewares/validate.middleware.js';
+import { createBookingSchema, addServiceToBookingSchema } from '../schemas/booking.schema.js';
 
 const router = Router();
 
-router.post('/', createBooking);
+router.post('/', validate(createBookingSchema), createBooking);
 router.get('/:bid', getBookingById);
-router.post('/:bid/services/:sid', addServiceToBooking);
+router.post('/:bid/services/:sid', validate(addServiceToBookingSchema, 'params'), addServiceToBooking);
 
 
 export default router;

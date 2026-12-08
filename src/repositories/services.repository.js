@@ -9,11 +9,12 @@ class ServicesRepository {
     this.dao = dao;
   }
 
-  // Devuelve todos los servicios
-  async getAll() {
-    return await this.dao.getAll();
+  
+  // Devuelve una página de servicios y el total, según el filtro y las opciones recibidas
+  async getAll(filter = {}, options = {}) {
+    return await this.dao.getAll(filter, options);
   }
-
+  
   // Devuelve un servicio por id, o null si no existe
   async getById(id) {
     return await this.dao.getById(id);
