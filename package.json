@@ -1,14 +1,14 @@
 {
   "name": "backend-turnos-reservas",
   "version": "1.0.0",
-  "description": "Administrador de servicios para un sistema de turnos y reservas",
+  "description": "API REST de turnos y reservas con Express, MongoDB, Handlebars y Socket.io",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": ["backend", "express", "mongodb", "mongoose", "socket.io", "handlebars"],
+  "author": "Germán Curbelo",
   "license": "ISC",
   "type": "module",
   "dependencies": {

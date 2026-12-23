@@ -545,3 +545,120 @@ GET http://localhost:8080/api/bookings/64f1a2b3c4d5e6f7a8b9c0d1
 
 ### 9. Reserva con id mal formado (esperá 404)
 GET http://localhost:8080/api/bookings/abc
+
+
+
+@serviceId = 6b021b14ea102681e7a797bc
+@serviceId2 = 6b021b18ea102681e7a797bd
+@newServiceId = 6b2bf3468688af3366f7f965
+@bookingId = 6b2bf3ab678841b5b9ad1523
+
+### ===== RECORRIDO COMPLETO =====
+
+### ----- A. SERVICIOS -----
+
+### A1. Lista paginada (200, con payload y metadatos)
+GET http://localhost:8080/api/services
+
+### A2. Paginación: página 1 de 2 (hasNextPage: true)
+GET http://localhost:8080/api/services?limit=2&page=1
+
+### A3. Orden por precio, de mayor a menor
+GET http://localhost:8080/api/services?sortBy=price&order=desc
+
+### A4. Filtros combinados (total 2, un resultado en la página)
+GET http://localhost:8080/api/services?category=peluquería&available=true&sortBy=price&order=desc&limit=1&page=1
+
+### A5. Un servicio por id (200)
+GET http://localhost:8080/api/services/{{serviceId}}
+
+### A6. Crear un servicio (201). Copiá el _id en @newServiceId
+### Antes de enviarlo: abrí http://localhost:8080/views/services en DOS pestañas.
+POST http://localhost:8080/api/services
+Content-Type: application/json
+
+{
+  "name": "Servicio del recorrido",
+  "description": "Para probar el recorrido completo",
+  "duration": 25,
+  "price": 6000,
+  "category": "Prueba",
+  "available": true
+}
+
+### A7. Crear con datos inválidos (400, mensaje claro)
+POST http://localhost:8080/api/services
+Content-Type: application/json
+
+{
+  "name": "Inválido",
+  "description": "Prueba",
+  "duration": 30,
+  "price": "abc",
+  "category": "Prueba",
+  "available": true
+}
+
+### A8. Actualizar el precio (200)
+PUT http://localhost:8080/api/services/{{newServiceId}}
+Content-Type: application/json
+
+{
+  "price": 6500
+}
+
+### A9. Actualizar con datos inválidos (400)
+PUT http://localhost:8080/api/services/{{newServiceId}}
+Content-Type: application/json
+
+{
+  "price": "abc"
+}
+
+### A10. Eliminar el servicio del recorrido (200)
+DELETE http://localhost:8080/api/services/{{newServiceId}}
+
+### ----- B. RESERVAS -----
+
+### B1. Crear una reserva (201). Copiá el _id en @bookingId
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{
+  "clientName": "Ana Pérez",
+  "clientEmail": "ana@mail.com",
+  "date": "2026-12-28",
+  "time": "11:00"
+}
+
+### B2. Crear una reserva inválida (400)
+POST http://localhost:8080/api/bookings
+Content-Type: application/json
+
+{
+  "clientName": "Ana Pérez",
+  "clientEmail": "ana@",
+  "date": "28/12/2026",
+  "time": "11:00"
+}
+
+### B3. Agregar el servicio A (200)
+POST http://localhost:8080/api/bookings/{{bookingId}}/services/{{serviceId}}
+
+### B4. Agregar el servicio A de nuevo (quantity 2)
+POST http://localhost:8080/api/bookings/{{bookingId}}/services/{{serviceId}}
+
+### B5. Agregar el servicio B (segundo elemento, quantity 1)
+POST http://localhost:8080/api/bookings/{{bookingId}}/services/{{serviceId2}}
+
+### B6. Consultar la reserva con los servicios completos (populate)
+GET http://localhost:8080/api/bookings/{{bookingId}}
+
+### B7. Servicio inexistente (404)
+POST http://localhost:8080/api/bookings/{{bookingId}}/services/64f1a2b3c4d5e6f7a8b9c0d1
+
+### B8. Reserva inexistente (404)
+GET http://localhost:8080/api/bookings/64f1a2b3c4d5e6f7a8b9c0d1
+
+### B9. Id mal formado al agregar un servicio (400)
+POST http://localhost:8080/api/bookings/abc/services/{{serviceId}}

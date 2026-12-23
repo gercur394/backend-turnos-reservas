@@ -1,8 +1,21 @@
 # Backend Turnos y Reservas
 
-**Pre-entrega 8:** consultas avanzadas (filtros, paginación y ordenamiento), validación de datos con Zod y relaciones entre colecciones con `populate`.
+**Entrega final:** Sistema Backend de Turnos y Reservas. Reúne lo trabajado en el curso: API REST con MongoDB Atlas, arquitectura en capas, consultas avanzadas, validación, relaciones con `populate`, vistas con Handlebars y tiempo real con Socket.io.
 
 API REST para gestionar los servicios y las reservas de un sistema de turnos, con vistas renderizadas desde el servidor y actualizaciones en tiempo real. Construida con Node.js (ESM), Express, MongoDB Atlas (Mongoose), Zod, Handlebars y Socket.io. La aplicación está organizada en capas (routers, controllers, services, repositories y DAO), y los DAO guardan los datos en MongoDB mediante modelos de Mongoose.
+
+## Funcionalidades
+
+| Funcionalidad | Cómo se usa |
+|---|---|
+| CRUD de servicios | `GET` y `POST` en `/api/services`; `GET`, `PUT` y `DELETE` en `/api/services/:sid` |
+| Reservas y asociación de servicios | `POST /api/bookings`, `GET /api/bookings/:bid` y `POST /api/bookings/:bid/services/:sid` |
+| Referencias con `ObjectId` y `quantity` | Las reservas guardan `{ service: ObjectId, quantity }`, nunca el servicio completo |
+| Filtros, paginación y ordenamiento | `GET /api/services?category=&available=&page=&limit=&sortBy=&order=` |
+| `populate` | `GET /api/bookings/:bid` devuelve los servicios completos |
+| Validación | Zod, como middleware, antes de llegar a la base de datos |
+| Vistas | `/views/services` y `/views/availability`, con Handlebars |
+| Tiempo real | El evento `service:created` de Socket.io actualiza `/views/services` sin recargar |
 
 ## Instalación
 
@@ -349,6 +362,16 @@ Los campos que no figuran en el esquema (por ejemplo `id`, `_id` o `services` al
 ## Recurso `messages`
 
 Se define el modelo `Message` (`user`, `message`, y las fechas `createdAt` y `updatedAt` generadas automáticamente). La consigna no incluye endpoints para este recurso.
+
+## Recorrido de prueba rápido
+
+1. Iniciar el servidor con `npm run dev` y abrir `http://localhost:8080/views/services` en dos pestañas.
+2. Crear un servicio con `POST /api/services` (ver el ejemplo de body más arriba): la tarjeta aparece en las dos pestañas sin recargar.
+3. Listar con filtros y paginación, por ejemplo `GET /api/services?limit=1&page=1&sortBy=price&order=desc`.
+4. Crear una reserva con `POST /api/bookings`.
+5. Agregarle servicios con `POST /api/bookings/:bid/services/:sid` (al repetir un servicio, sube su `quantity`).
+6. Consultarla con `GET /api/bookings/:bid` para ver los servicios completos.
+7. Probar una validación: un `POST /api/services` con `"price": "abc"` responde `400` con un mensaje claro.
 
 ## Pruebas
 
